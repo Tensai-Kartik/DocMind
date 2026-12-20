@@ -22,7 +22,7 @@ export function DownloadAppWindow({ onSimulateLocalMode }: DownloadAppWindowProp
     setIsDownloading(true)
     const file = target === 'windows' ? 'DocMind-Setup.exe' : 'DocMind.apk'
     const downloadUrl = target === 'windows'
-      ? (process.env.NEXT_PUBLIC_WINDOWS_INSTALLER_URL || '/downloads/DocMind-Setup.exe')
+      ? (process.env.NEXT_PUBLIC_WINDOWS_INSTALLER_URL || 'https://github.com/Tensai-Kartik/DocMind/releases/download/v1.0.0/DocMind-Setup.exe')
       : '/downloads/DocMind.apk'
     setDownloadTriggered(file)
     

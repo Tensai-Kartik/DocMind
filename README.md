@@ -140,7 +140,7 @@ DocMind/
 > **Notes for Vercel Serverless:**
 > - Python isn't installed in Vercel's Node.js runtime, so PDF extraction automatically falls back to `pdf-parse` (and Gemini vision when `GEMINI_API_KEY` is configured). Full PPTX/OCR local indexing runs in the Desktop app.
 > - Uploaded web session files are stored in memory and `/tmp`, which are ephemeral across serverless cold starts.
-> - `DocMind-Setup.exe` (> 100 MB) is excluded by `.gitignore`. Host built installers on **GitHub Releases** or **Vercel Blob** if linking Windows downloads publicly.
+> - `DocMind-Setup.exe` is excluded from Git by `.gitignore` and served directly from [GitHub Releases (`v1.0.0`)](https://github.com/Tensai-Kartik/DocMind/releases/download/v1.0.0/DocMind-Setup.exe). You can override it anytime via `NEXT_PUBLIC_WINDOWS_INSTALLER_URL` in Vercel.
 > - `lib/rateLimiter.ts` enforces per-instance sliding-window quotas; for strict global limits across regions, back it with Upstash Redis / Vercel KV.
 
 ---
