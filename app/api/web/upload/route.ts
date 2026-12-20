@@ -1,3 +1,7 @@
+import fs from 'fs'
+import path from 'path'
+import os from 'os'
+import { execSync } from 'child_process'
 import { NextRequest, NextResponse } from 'next/server'
 import JSZip from 'jszip'
 import { addSessionDoc, computeSha256, analyzeDocumentContent, UploadedDoc } from '@/lib/sessionStore'
@@ -5,14 +9,7 @@ import { getEmbedding } from '@/lib/localEmbeddings'
 import { boostWithCloudAI } from '@/lib/cloudBooster'
 import { saveUploadedFile } from '@/lib/fileStorage'
 
-// Dynamic imports for parsers to avoid bundle bloat
-const { PDFParse } = require('pdf-parse')
-const mammoth = require('mammoth')
-const xlsx = require('xlsx')
-const fs = require('fs')
-const path = require('path')
-const os = require('os')
-const { execSync } = require('child_process')
+export const runtime = 'nodejs'
 
 function decodeXmlEntities(str: string): string {
   return str
@@ -146,11 +143,15 @@ export async function POST(req: NextRequest) {
       // 2. High-speed pdf-parse fallback if PyMuPDF wasn't used or returned empty on unlocked PDF
       if (!pymupdfSuccess || (!extractedText && !isLocked)) {
         try {
-          const parser = new PDFParse({ data: buffer })
-          const pdfData = await parser.getText()
-          extractedText = pdfData?.text || extractedText || ''
-          if (pdfData?.numpages) pageCount = pdfData.numpages
-          await parser.destroy()
+          const pdfParseMod = await import('pdf-parse')
+          const PDFParse = pdfParseMod.PDFParse || (pdfParseMod as any).default?.PDFParse
+          if (typeof PDFParse === 'function') {
+            const parser = new PDFParse({ data: buffer })
+            const pdfData = await parser.getText()
+            extractedText = pdfData?.text || extractedText || ''
+            if (pdfData?.numpages) pageCount = pdfData.numpages
+            await parser.destroy()
+          }
         } catch (pdfErr: any) {
           console.warn(`PDFParse error for ${filename}:`, pdfErr?.message || pdfErr)
           if (pdfErr?.message?.toLowerCase().includes('password') || filename.toLowerCase().includes('locked')) {
@@ -206,7 +207,9 @@ export async function POST(req: NextRequest) {
       }
     } else if (ext === '.docx') {
       try {
-        const docxResult = await mammoth.extractRawText({ buffer })
+        const mammoth = await import('mammoth')
+        const extractRawText = mammoth.extractRawText || (mammoth as any).default?.extractRawText
+        const docxResult = await extractRawText({ buffer })
         extractedText = docxResult.value || ''
         const lines = extractedText.split('\n').filter((l: string) => l.trim().length > 0)
         pageCount = Math.max(1, Math.ceil(lines.length / 30))
@@ -215,6 +218,8 @@ export async function POST(req: NextRequest) {
       }
     } else if (ext === '.xlsx' || ext === '.xls') {
       try {
+        const xlsxMod = await import('xlsx')
+        const xlsx = (xlsxMod as any).default || xlsxMod
         const wb = xlsx.read(buffer, { type: 'buffer' })
         extractedText = wb.SheetNames.map((sheetName: string) => {
           const sheet = wb.Sheets[sheetName]

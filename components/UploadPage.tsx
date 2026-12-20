@@ -74,6 +74,7 @@ export function UploadPage({
 
     const fileList = Array.from(files)
     const processedResults = []
+    let failedCount = 0
 
     for (let i = 0; i < fileList.length; i++) {
       const file = fileList[i]
@@ -89,12 +90,22 @@ export function UploadPage({
           method: 'POST',
           body: formData
         })
-        const data = await res.json()
-        if (data.success && data.doc) {
-          processedResults.push(data.doc)
+        const contentType = res.headers.get('content-type') || ''
+        if (!res.ok || !contentType.includes('application/json')) {
+          const errText = await res.text().catch(() => '')
+          console.error(`Upload failed for ${file.name} (HTTP ${res.status}):`, errText.slice(0, 200))
+          failedCount++
+        } else {
+          const data = await res.json()
+          if (data.success && data.doc) {
+            processedResults.push(data.doc)
+          } else {
+            failedCount++
+          }
         }
       } catch (err) {
         console.error(`Error uploading ${file.name}:`, err)
+        failedCount++
       }
       setProcessedCount(i + 1)
     }
@@ -106,8 +117,14 @@ export function UploadPage({
     }
     setIsProcessing(false)
     setCurrentStep('Ready')
-    setNotification(`Successfully analyzed ${processedResults.length} files by their inner content!`)
-    setTimeout(() => setNotification(null), 4000)
+    if (processedResults.length === 0 && failedCount > 0) {
+      setNotification(`Upload failed for ${failedCount} ${failedCount === 1 ? 'file' : 'files'}. Please check file size or try again.`)
+    } else if (failedCount > 0) {
+      setNotification(`Analyzed ${processedResults.length} files (${failedCount} failed — try smaller batches or the Desktop App).`)
+    } else {
+      setNotification(`Successfully analyzed ${processedResults.length} files by their inner content!`)
+    }
+    setTimeout(() => setNotification(null), 5000)
   }
 
   const handleRemove = (docId: number) => {

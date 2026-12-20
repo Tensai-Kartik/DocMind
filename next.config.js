@@ -10,7 +10,7 @@ const nextConfig = {
       }
     : {
         experimental: {
-          serverComponentsExternalPackages: ['@xenova/transformers', 'onnxruntime-node'],
+          serverComponentsExternalPackages: ['@xenova/transformers', 'onnxruntime-node', 'sharp', 'pdf-parse'],
         },
       }),
 }
