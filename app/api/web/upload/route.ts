@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import JSZip from 'jszip'
 import { addSessionDoc, computeSha256, analyzeDocumentContent, UploadedDoc } from '@/lib/sessionStore'
 import { getEmbedding } from '@/lib/localEmbeddings'
 import { boostWithCloudAI } from '@/lib/cloudBooster'
@@ -12,6 +13,62 @@ const fs = require('fs')
 const path = require('path')
 const os = require('os')
 const { execSync } = require('child_process')
+
+function decodeXmlEntities(str: string): string {
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+}
+
+async function extractPptxWithJSZip(buffer: Buffer): Promise<{ text: string; slidesCount: number; title?: string; subtitle?: string }> {
+  const zip = await JSZip.loadAsync(buffer)
+  const slidePaths = Object.keys(zip.files)
+    .filter((p) => /^ppt\/slides\/slide\d+\.xml$/i.test(p))
+    .sort((a, b) => {
+      const na = parseInt(a.match(/slide(\d+)\.xml/i)?.[1] || '0', 10)
+      const nb = parseInt(b.match(/slide(\d+)\.xml/i)?.[1] || '0', 10)
+      return na - nb
+    })
+
+  const slideTexts: string[] = []
+  let firstTitle = ''
+  let firstSubtitle = ''
+
+  for (let i = 0; i < slidePaths.length; i++) {
+    const xml = await zip.files[slidePaths[i]].async('string')
+    const paragraphMatches = xml.match(/<a:p\b[^>]*>[\s\S]*?<\/a:p>/g) || []
+    const lines: string[] = []
+
+    for (const pXml of paragraphMatches) {
+      const textRuns = pXml.match(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/g) || []
+      const joined = textRuns
+        .map((t) => decodeXmlEntities(t.replace(/<a:t\b[^>]*>|<\/a:t>/g, '')))
+        .join('')
+        .trim()
+      if (joined) lines.push(joined)
+    }
+
+    if (i === 0 && lines.length > 0) {
+      firstTitle = lines[0]
+      if (lines.length > 1) firstSubtitle = lines[1]
+    }
+    if (lines.length > 0) {
+      slideTexts.push(lines.join('\n'))
+    }
+  }
+
+  return {
+    text: slideTexts.join('\n\n').trim(),
+    slidesCount: Math.max(1, slidePaths.length),
+    title: firstTitle || undefined,
+    subtitle: firstSubtitle || undefined,
+  }
+}
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -49,39 +106,41 @@ export async function POST(req: NextRequest) {
     let pptxMeta: { pptxTitle?: string; pptxSubtitle?: string } | undefined
 
     if (ext === '.pdf') {
-      // 1. PyMuPDF (fitz) Primary Deterministic Extractor (instant, multi-page, unicode, handles complex layouts & books)
+      // 1. PyMuPDF (fitz) Primary Deterministic Extractor (local dev only; skipped on Vercel Node runtime)
       let pymupdfSuccess = false
-      try {
-        const tmpPath = path.join(os.tmpdir(), `docmind_${Date.now()}_${Math.random().toString(36).substring(7)}.pdf`)
-        const tmpOut = path.join(os.tmpdir(), `docmind_out_${Date.now()}_${Math.random().toString(36).substring(7)}.json`)
-        fs.writeFileSync(tmpPath, buffer)
+      if (!process.env.VERCEL) {
         try {
-          const pyScript = path.join(process.cwd(), 'lib', 'extractPdf.py')
-          execSync(`python "${pyScript}" "${tmpPath}" "${tmpOut}"`, { timeout: 35000, encoding: 'utf-8' })
-          if (fs.existsSync(tmpOut)) {
-            const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf-8'))
-            if (parsed.success) {
-              extractedText = (parsed.text || '').trim()
-              isLocked = !!parsed.is_locked
-              pageCount = parsed.pages || 1
-              pdfTitle = parsed.title || ''
-              pdfAuthor = parsed.author || ''
-              aspectRatio = parsed.aspect_ratio || 0.77
-              firstPagePng = parsed.first_page_png || ''
-              pymupdfSuccess = true
-            } else if (parsed.is_locked) {
-              extractedText = '[Password Protected PDF Document - Secured File]'
-              isLocked = true
-              pageCount = parsed.pages || 1
-              pymupdfSuccess = true
+          const tmpPath = path.join(os.tmpdir(), `docmind_${Date.now()}_${Math.random().toString(36).substring(7)}.pdf`)
+          const tmpOut = path.join(os.tmpdir(), `docmind_out_${Date.now()}_${Math.random().toString(36).substring(7)}.json`)
+          fs.writeFileSync(tmpPath, buffer)
+          try {
+            const pyScript = path.join(process.cwd(), 'lib', 'extractPdf.py')
+            execSync(`python "${pyScript}" "${tmpPath}" "${tmpOut}"`, { timeout: 35000, encoding: 'utf-8' })
+            if (fs.existsSync(tmpOut)) {
+              const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf-8'))
+              if (parsed.success) {
+                extractedText = (parsed.text || '').trim()
+                isLocked = !!parsed.is_locked
+                pageCount = parsed.pages || 1
+                pdfTitle = parsed.title || ''
+                pdfAuthor = parsed.author || ''
+                aspectRatio = parsed.aspect_ratio || 0.77
+                firstPagePng = parsed.first_page_png || ''
+                pymupdfSuccess = true
+              } else if (parsed.is_locked) {
+                extractedText = '[Password Protected PDF Document - Secured File]'
+                isLocked = true
+                pageCount = parsed.pages || 1
+                pymupdfSuccess = true
+              }
             }
+          } finally {
+            try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath) } catch (e) {}
+            try { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut) } catch (e) {}
           }
-        } finally {
-          try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath) } catch (e) {}
-          try { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut) } catch (e) {}
+        } catch (fitzErr) {
+          console.warn(`PyMuPDF fitz fallback for ${filename}:`, fitzErr)
         }
-      } catch (fitzErr) {
-        console.warn(`PyMuPDF fitz fallback for ${filename}:`, fitzErr)
       }
 
       // 2. High-speed pdf-parse fallback if PyMuPDF wasn't used or returned empty on unlocked PDF
@@ -101,30 +160,49 @@ export async function POST(req: NextRequest) {
         }
       }
     } else if (ext === '.pptx' || ext === '.ppt') {
-      try {
-        const tmpPptxPath = path.join(os.tmpdir(), `docmind_${Date.now()}_${Math.random().toString(36).substring(7)}.pptx`)
-        const tmpPptxOut = path.join(os.tmpdir(), `docmind_out_${Date.now()}_${Math.random().toString(36).substring(7)}.json`)
-        fs.writeFileSync(tmpPptxPath, buffer)
+      let pptxPythonSuccess = false
+      if (!process.env.VERCEL) {
         try {
-          const pyPptxScript = path.join(process.cwd(), 'lib', 'extractPptx.py')
-          execSync(`python "${pyPptxScript}" "${tmpPptxPath}" "${tmpPptxOut}"`, { timeout: 25000, encoding: 'utf-8' })
-          if (fs.existsSync(tmpPptxOut)) {
-            const parsed = JSON.parse(fs.readFileSync(tmpPptxOut, 'utf-8'))
-            if (parsed.success) {
-              extractedText = (parsed.text || '').trim()
-              pageCount = parsed.slides_count || 1
-              pptxMeta = {
-                pptxTitle: parsed.title,
-                pptxSubtitle: parsed.subtitle
+          const tmpPptxPath = path.join(os.tmpdir(), `docmind_${Date.now()}_${Math.random().toString(36).substring(7)}.pptx`)
+          const tmpPptxOut = path.join(os.tmpdir(), `docmind_out_${Date.now()}_${Math.random().toString(36).substring(7)}.json`)
+          fs.writeFileSync(tmpPptxPath, buffer)
+          try {
+            const pyPptxScript = path.join(process.cwd(), 'lib', 'extractPptx.py')
+            execSync(`python "${pyPptxScript}" "${tmpPptxPath}" "${tmpPptxOut}"`, { timeout: 25000, encoding: 'utf-8' })
+            if (fs.existsSync(tmpPptxOut)) {
+              const parsed = JSON.parse(fs.readFileSync(tmpPptxOut, 'utf-8'))
+              if (parsed.success) {
+                extractedText = (parsed.text || '').trim()
+                pageCount = parsed.slides_count || 1
+                pptxMeta = {
+                  pptxTitle: parsed.title,
+                  pptxSubtitle: parsed.subtitle
+                }
+                pptxPythonSuccess = true
               }
             }
+          } finally {
+            try { if (fs.existsSync(tmpPptxPath)) fs.unlinkSync(tmpPptxPath) } catch (e) {}
+            try { if (fs.existsSync(tmpPptxOut)) fs.unlinkSync(tmpPptxOut) } catch (e) {}
           }
-        } finally {
-          try { if (fs.existsSync(tmpPptxPath)) fs.unlinkSync(tmpPptxPath) } catch (e) {}
-          try { if (fs.existsSync(tmpPptxOut)) fs.unlinkSync(tmpPptxOut) } catch (e) {}
+        } catch (pptxErr) {
+          console.warn(`PPTX python extraction fallback for ${filename}:`, pptxErr)
         }
-      } catch (pptxErr) {
-        console.warn(`PPTX extraction error for ${filename}:`, pptxErr)
+      }
+
+      // Pure-JS JSZip PPTX extractor (works 100% natively on Vercel Serverless!)
+      if (!pptxPythonSuccess && ext === '.pptx') {
+        try {
+          const jsPptx = await extractPptxWithJSZip(buffer)
+          extractedText = jsPptx.text
+          pageCount = jsPptx.slidesCount
+          pptxMeta = {
+            pptxTitle: jsPptx.title,
+            pptxSubtitle: jsPptx.subtitle
+          }
+        } catch (jsPptxErr) {
+          console.warn(`PPTX JSZip extraction error for ${filename}:`, jsPptxErr)
+        }
       }
     } else if (ext === '.docx') {
       try {

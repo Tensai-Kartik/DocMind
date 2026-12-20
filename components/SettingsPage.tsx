@@ -12,11 +12,18 @@ import {
   Database,
   Square,
   FolderOpen,
-  AlertCircle
+  AlertCircle,
+  Download,
+  Lock
 } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
 
-export function SettingsPage() {
+interface SettingsPageProps {
+  isLocalMode?: boolean
+  onOpenDownloadApp?: () => void
+}
+
+export function SettingsPage({ isLocalMode = false, onOpenDownloadApp }: SettingsPageProps) {
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
   const [activeSubTab, setActiveSubTab] = useState<'locations' | 'general' | 'performance' | 'privacy'>('locations')
@@ -307,7 +314,7 @@ export function SettingsPage() {
           </p>
         </div>
 
-        {activeSubTab === 'locations' && (
+        {activeSubTab === 'locations' && isLocalMode && (
           <button
             onClick={() => setIsAddingLocation(true)}
             className="px-4 py-2.5 rounded-xl bg-[#E87516] hover:bg-[#D36710] text-white text-xs font-bold shadow-xs flex items-center space-x-1.5 self-start transition-all"
@@ -343,10 +350,40 @@ export function SettingsPage() {
       {/* 1. LOCATIONS TAB */}
       {activeSubTab === 'locations' && (
         <div className="space-y-6">
-          <div className="bg-white dark:bg-[#1C1B1A] border border-[#EDE7DC] dark:border-[#2D2B28] rounded-2xl divide-y divide-[#F0EBE1] dark:divide-[#2A2926] overflow-hidden card-shadow">
+          {!isLocalMode && (
+            <div className="p-5 rounded-2xl bg-[#FFF6EE] dark:bg-[#281D14] border border-[#FADEC8] dark:border-[#4A3221] flex flex-col sm:flex-row sm:items-center justify-between gap-4 card-shadow">
+              <div className="flex items-start space-x-3">
+                <div className="w-9 h-9 rounded-xl bg-[#E87516] text-white flex items-center justify-center shrink-0">
+                  <Lock size={16} />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-[#171717] dark:text-[#F5F3EF]">
+                    Local Folder Indexing Requires DocMind Desktop App
+                  </h4>
+                  <p className="text-xs text-[#5C574F] dark:text-[#A39E93] mt-0.5 leading-relaxed">
+                    Web browsers block cloud apps from scanning your PC drives or watching folders in the background. Use the <strong>Upload</strong> tab for cloud analysis, or install the Desktop App for full offline drive search and indexing.
+                  </p>
+                </div>
+              </div>
+              {onOpenDownloadApp && (
+                <button
+                  type="button"
+                  onClick={onOpenDownloadApp}
+                  className="px-4 py-2.5 rounded-xl bg-[#E87516] hover:bg-[#D36710] text-white text-xs font-bold flex items-center space-x-1.5 shrink-0 transition-all shadow-xs"
+                >
+                  <Download size={14} />
+                  <span>Get Desktop App</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className={`bg-white dark:bg-[#1C1B1A] border border-[#EDE7DC] dark:border-[#2D2B28] rounded-2xl divide-y divide-[#F0EBE1] dark:divide-[#2A2926] overflow-hidden card-shadow ${!isLocalMode ? 'opacity-65' : ''}`}>
             {locations.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#5C574F] dark:text-[#A39E93]">
-                No connected locations. Click &ldquo;+ Add Location&rdquo; to start indexing your folders.
+                {isLocalMode
+                  ? 'No connected locations. Click "+ Add Location" to start indexing your folders.'
+                  : 'Folder connections are available exclusively in the DocMind Desktop App.'}
               </div>
             ) : (
               locations.map((loc) => (
@@ -383,12 +420,12 @@ export function SettingsPage() {
           </div>
 
           {/* Scan Now Button & Live Progress Card */}
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#1C1B1A] border border-[#EDE7DC] dark:border-[#2D2B28] card-shadow space-y-4">
+          <div className={`p-5 rounded-2xl bg-white dark:bg-[#1C1B1A] border border-[#EDE7DC] dark:border-[#2D2B28] card-shadow space-y-4 ${!isLocalMode ? 'opacity-60 pointer-events-none' : ''}`}>
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center space-x-2.5">
                 <button
                   onClick={handleScanNow}
-                  disabled={isScanning}
+                  disabled={isScanning || !isLocalMode}
                   className="px-6 py-3 rounded-xl bg-[#E87516] hover:bg-[#D36710] text-white text-xs font-bold shadow-xs transition-all flex items-center space-x-2 disabled:opacity-50"
                 >
                   <RefreshCw size={15} className={isScanning ? 'animate-spin' : ''} />
@@ -589,20 +626,40 @@ export function SettingsPage() {
 
           <div className="pt-4 border-t border-[#F0EBE1] dark:border-[#2A2926]">
             <span className="font-bold text-[#171717] dark:text-[#F5F3EF] block mb-1">OCR Engine Status</span>
-            <div className="flex items-center space-x-2 text-emerald-600 dark:text-emerald-400 font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span>RapidOCR (PaddleOCR ONNX) — Ready</span>
-            </div>
-            <p className="text-[#5C574F] dark:text-[#A39E93] mt-1">Executes fast, CPU-accelerated OCR with confidence thresholds.</p>
+            {isLocalMode ? (
+              <>
+                <div className="flex items-center space-x-2 text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>RapidOCR (PaddleOCR ONNX) — Ready</span>
+                </div>
+                <p className="text-[#5C574F] dark:text-[#A39E93] mt-1">Executes fast, CPU-accelerated OCR with confidence thresholds.</p>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center space-x-2 text-amber-600 dark:text-amber-400 font-semibold">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>Cloud Mode — Uses Gemini Vision (Offline RapidOCR requires Desktop App)</span>
+                </div>
+                <p className="text-[#5C574F] dark:text-[#A39E93] mt-1">Scanned images and PDFs are analyzed via Cloud AI Booster when enabled.</p>
+              </>
+            )}
           </div>
 
           <div className="pt-4 border-t border-[#F0EBE1] dark:border-[#2A2926]">
-            <span className="font-bold text-[#171717] dark:text-[#F5F3EF] block mb-1">Deterministic PDF Extraction Engine</span>
+            <span className="font-bold text-[#171717] dark:text-[#F5F3EF] block mb-1">Document Extraction Engine</span>
             <div className="flex items-center space-x-2 text-emerald-600 dark:text-emerald-400 font-semibold">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span>PyMuPDF (fitz) + pdf-parse — Ready</span>
+              <span>
+                {isLocalMode
+                  ? 'PyMuPDF (fitz) + DOCX + PPTX + XLSX — Ready'
+                  : 'pdf-parse + mammoth (DOCX) + JSZip (PPTX) + SheetJS (XLSX) — Ready'}
+              </span>
             </div>
-            <p className="text-[#5C574F] dark:text-[#A39E93] mt-1">Extracts 100% full-text and structure in milliseconds without cloud dependencies.</p>
+            <p className="text-[#5C574F] dark:text-[#A39E93] mt-1">
+              {isLocalMode
+                ? 'Extracts full text and layout in milliseconds directly on your device.'
+                : 'Runs natively in the cloud with zero external server required. Install Desktop App for offline OCR and local drive scanning.'}
+            </p>
           </div>
 
           <div className="pt-4 border-t border-[#F0EBE1] dark:border-[#2A2926]">

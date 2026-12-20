@@ -21,11 +21,15 @@ export function DownloadAppWindow({ onSimulateLocalMode }: DownloadAppWindowProp
   const handleDownload = (target: 'windows' | 'android') => {
     setIsDownloading(true)
     const file = target === 'windows' ? 'DocMind-Setup.exe' : 'DocMind.apk'
+    const downloadUrl = target === 'windows'
+      ? (process.env.NEXT_PUBLIC_WINDOWS_INSTALLER_URL || '/downloads/DocMind-Setup.exe')
+      : '/downloads/DocMind.apk'
     setDownloadTriggered(file)
     
     const link = document.createElement('a')
-    link.href = `/downloads/${file}`
+    link.href = downloadUrl
     link.download = file
+    link.rel = 'noopener noreferrer'
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -104,7 +108,7 @@ export function DownloadAppWindow({ onSimulateLocalMode }: DownloadAppWindowProp
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8C867E]">
-            <span>Supports Windows 10/11 (64-bit), Android 10+, macOS & Linux</span>
+            <span>Supports Windows 10/11 (64-bit) & Android 10+</span>
             {onSimulateLocalMode && (
               <button
                 onClick={onSimulateLocalMode}

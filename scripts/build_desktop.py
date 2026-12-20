@@ -48,6 +48,13 @@ def export_static_client():
             shutil.rmtree(client_out_dir)
         client_out_dir.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(out_dir, client_out_dir)
+
+        # CRITICAL: Never bundle public/downloads/ (old .exe/.apk installers) inside the new Desktop installer!
+        nested_downloads = client_out_dir / "downloads"
+        if nested_downloads.exists():
+            shutil.rmtree(nested_downloads, ignore_errors=True)
+            print("[Client] Excluded nested downloads/ folder from desktop UI bundle (prevents recursive .exe bloat)")
+
         print(f"[Client] Exported fresh desktop UI bundle to {client_out_dir}")
     finally:
         if api_backup.exists():

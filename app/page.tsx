@@ -161,7 +161,10 @@ export default function Home() {
 
         {/* 6. SETTINGS SECTION (Globally accessible, persistent) */}
         <div className={currentTab === 'settings' ? 'block' : 'hidden'}>
-          <SettingsPage />
+          <SettingsPage
+            isLocalMode={isLocalMode}
+            onOpenDownloadApp={() => setCurrentTab('search')}
+          />
         </div>
       </main>
 
