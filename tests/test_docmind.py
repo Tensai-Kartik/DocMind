@@ -3,7 +3,7 @@ import unittest
 import tempfile
 import shutil
 from pathlib import Path
-import fitz # PyMuPDF
+import pymupdf as fitz # PyMuPDF
 
 from services.intelligence.extraction.pipeline import pipeline, compute_sha256
 from services.intelligence.understanding.classification import classify_document

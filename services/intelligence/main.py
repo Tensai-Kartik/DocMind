@@ -103,18 +103,13 @@ from fastapi.responses import FileResponse
 # Download Installer / Desktop app endpoint
 @app.get("/api/download/desktop")
 @app.get("/downloads/DocMind-Setup.exe")
-@app.get("/downloads/appsetup.exe")
 @app.get("/downloads/docmind.exe")
 @app.get("/download/docmind.exe")
 def download_desktop_app():
     candidate_paths = [
         BASE_DIR / "public" / "downloads" / "DocMind-Setup.exe",
-        BASE_DIR / "public" / "downloads" / "DocMind.apk",
-        BASE_DIR / "public" / "downloads" / "appsetup.exe",
         BASE_DIR / "public" / "downloads" / "docmind.exe",
-        BASE_DIR / "DocMind-Setup.exe",
         BASE_DIR / "dist" / "DocMind-Setup.exe",
-        BASE_DIR / "dist" / "appsetup.exe",
         BASE_DIR / "dist" / "DocMind.exe",
     ]
     exe_path = next((p for p in candidate_paths if p.exists()), None)

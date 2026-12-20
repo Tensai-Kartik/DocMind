@@ -145,10 +145,6 @@ def perform_installation(target_dir: Path, progress_callback=None):
     if (source_dir / "launcher.py").exists():
         shutil.copy2(source_dir / "launcher.py", target_dir / "launcher.py")
 
-    # Copy environment config if bundled
-    if (source_dir / ".env.local").exists():
-        shutil.copy2(source_dir / ".env.local", target_dir / ".env.local")
-
     # Copy icon (use public/favicon.ico if docmind.ico not at root)
     ico_candidates = [
         source_dir / "docmind.ico",

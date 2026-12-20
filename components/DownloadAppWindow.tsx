@@ -6,12 +6,8 @@ import {
   Search, 
   MapPin, 
   CheckCircle2, 
-  Laptop,
   Smartphone,
-  Lock,
-  Layers,
-  Sparkles,
-  ArrowRight
+  Lock
 } from 'lucide-react'
 
 interface DownloadAppWindowProps {
@@ -19,7 +15,6 @@ interface DownloadAppWindowProps {
 }
 
 export function DownloadAppWindow({ onSimulateLocalMode }: DownloadAppWindowProps) {
-  const [downloadTarget, setDownloadTarget] = useState<'windows' | 'android'>('windows')
   const [isDownloading, setIsDownloading] = useState(false)
   const [downloadTriggered, setDownloadTriggered] = useState<string | null>(null)
 
